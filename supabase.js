@@ -1,5 +1,10 @@
 // ============================================================
 // Petal — Supabase Client
+// Keep initialization safe if this script is accidentally loaded more than once.
+if (window.petalSupabase?.supabase) {
+  console.info('Petal Supabase client is already initialized; skipping duplicate script execution.');
+} else {
+(function initPetalSupabase() {
 // ============================================================
 // ⚠️  REPLACE THESE with your own Supabase project credentials
 // Get them from: Supabase Dashboard > Settings > API
@@ -284,3 +289,4 @@ window.petalSupabase = {
   subscribeToPage,
   removeSubscription,
 };
+})();
