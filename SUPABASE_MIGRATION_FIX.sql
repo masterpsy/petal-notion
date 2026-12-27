@@ -175,6 +175,13 @@ grant select, insert, update, delete on table public.blocks to authenticated;
 grant select, insert, delete on table public.page_collaborators to authenticated;
 
 -- Enable Postgres Changes for the app's block and page subscriptions.
+-- Cover foreign keys used by ownership, page lookup, and collaborator lookup.
+-- These may show as unused until the app has real records and query traffic.
+create index if not exists pages_owner_id_idx on public.pages(owner_id);
+create index if not exists blocks_page_id_idx on public.blocks(page_id);
+create index if not exists blocks_created_by_idx on public.blocks(created_by);
+create index if not exists page_collaborators_user_id_idx on public.page_collaborators(user_id);
+
 alter table public.blocks replica identity full;
 do $$
 begin
