@@ -91,38 +91,36 @@
      Auth
   ------------------------------------------------------------- */
   async function initAuth() {
-    // Ensure petalSupabase is available; if not, user will need to sign in manually
     if (typeof petalSupabase === 'undefined') {
-      console.error('petalSupabase not defined - check script loading order');
-      user = null;
+      console.error('petalSupabase is unavailable. Check Supabase script loading and initialization.');
       showAuth();
       return;
     }
-    
-    // Check existing session
+
+    // Register once before checking the session so sign-in and sign-out work
+    // from both authenticated and unauthenticated states.
+    listenAuthChanges();
+
     try {
       user = await petalSupabase.getCurrentUser();
     } catch (e) {
       console.error('Error getting current user:', e);
       user = null;
     }
-    
-    if (!user) {
-      showAuth();
-    } else {
-      updateUserUI(user);
-      await loadPages();
-      listenAuthChanges();
-      showApp();
-    }
+
     if (!user) {
       showAuth();
       return;
     }
-    await ensureProfile(user);
+
+    try {
+      await ensureProfile(user);
+    } catch (e) {
+      console.error('Could not initialize user profile:', e);
+    }
+
     updateUserUI(user);
     await loadPages();
-    listenAuthChanges();
     showApp();
   }
 
@@ -145,11 +143,13 @@
     els.userName.textContent = u.user_metadata?.display_name || u.email?.split('@')[0] || 'You';
   }
 
+  let authListenerRegistered = false;
   function listenAuthChanges() {
-    petalSupabase.onAuthStateChange((sessionUser) => {
-      if (!sessionUser) {
-        // Signed out
-        location.reload();
+    if (authListenerRegistered) return;
+    authListenerRegistered = true;
+    petalSupabase.onAuthStateChange((sessionUser, event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        window.location.reload();
       }
     });
   }
@@ -211,14 +211,33 @@
         if (error) throw error;
       } else {
         const displayName = els.authDisplayName.value.trim() || email.split('@')[0];
-        const { error } = await petalSupabase.signUp({ email, password, displayName });
+        const { data, error } = await petalSupabase.signUp({ email, password, displayName });
         if (error) throw error;
+        if (!data?.session) {
+          alert('Account created. Please check your email to confirm your address, then sign in.');
+          btn.disabled = false;
+          btn.textContent = original;
+          return;
+        }
       }
       // Auth state listener will reload the app
     } catch (err) {
       btn.disabled = false;
       btn.textContent = original;
       alert(err.message || 'Something went wrong.');
+    }
+  });
+
+  const googleAuthButton = document.getElementById('auth-google');
+  googleAuthButton?.addEventListener('click', async () => {
+    const originalLabel = googleAuthButton.innerHTML;
+    googleAuthButton.disabled = true;
+    try {
+      const { error } = await petalSupabase.signInWithGoogle();
+      if (error) throw error;
+    } catch (err) {
+      googleAuthButton.disabled = false;
+      alert(err.message || 'Google sign-in could not be started.');
     }
   });
 
@@ -266,7 +285,7 @@
       owner_id: user.id,
       title,
       icon: icon || pickRandomIcon(),
-      cover: null,
+      cover_url: null,
       trashed_at: null,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -577,11 +596,11 @@
     els.pageIcon.textContent = page.icon;
     els.pageMeta.textContent = `Created ${formatDate(page.created_at)}`;
 
-    const hasCover = !!page.cover;
+    const hasCover = !!page.cover_url;
     els.pageCover.style.display = hasCover ? 'block' : 'none';
     els.btnRemoveCover.style.display = hasCover ? 'block' : 'none';
-    if (page.cover) {
-      els.pageCover.style.backgroundImage = `url(${escapeHtml(page.cover)})`;
+    if (page.cover_url) {
+      els.pageCover.style.backgroundImage = `url(${JSON.stringify(page.cover_url)})`;
       els.pageCover.style.backgroundSize = 'cover';
       els.pageCover.style.backgroundPosition = 'center';
     } else {
@@ -918,7 +937,7 @@
     }
     try {
       const publicUrl = await petalSupabase.uploadCover(user.id, file);
-      await updatePage({ cover: publicUrl });
+      await updatePage({ cover_url: publicUrl });
     } catch (err) {
       alert('Upload failed: ' + err.message);
     } finally {
@@ -927,7 +946,7 @@
   });
   els.btnRemoveCover.addEventListener('click', (e) => {
     e.stopPropagation();
-    updatePage({ cover: null });
+    updatePage({ cover_url: null });
   });
 
   /* ------------------------------------------------------------
