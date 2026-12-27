@@ -4,6 +4,10 @@
    ============================================================ */
 
 (() => {
+  // Read the Supabase bridge explicitly from window. This avoids relying on
+  // implicit browser-global identifier resolution across script files.
+  const petalSupabase = window.petalSupabase || null;
+
   // ---------- Config ----------
   const DEFAULT_ICONS = ['📄','🌸','📓','✨','💖','📚','🎀','🍓','🦋','🌙','☁️','💅','📒','🗒️','🎧','📸','🍰','💫'];
 
