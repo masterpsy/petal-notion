@@ -720,7 +720,9 @@
     `;
     actions.addEventListener('click', (e) => {
       e.stopPropagation();
-      const action = e.currentTarget.querySelector('[data-action]').dataset.action;
+      const actionButton = e.target.closest('[data-action]');
+      if (!actionButton) return;
+      const action = actionButton.dataset.action;
       if (action === 'delete') deleteBlock(block.id);
       if (action === 'duplicate') duplicateBlock(block.id);
     });
