@@ -58,17 +58,18 @@
     <!-- Top Bar -->
     <header class="topbar">
       <div class="topbar-left">
+        <button class="icon-btn mobile-menu-btn" id="btn-mobile-menu" type="button" aria-label="Open workspace menu" aria-expanded="false">☰</button>
         <div class="logo" aria-label="Petal workspace">
           <span class="logo-mark">✿</span>
           <span class="logo-text">Petal</span>
         </div>
         <div class="search-wrap">
-          <input type="text" class="topbar-search" placeholder="Search all pages…" />
+          <input type="search" class="topbar-search" id="topbar-search" placeholder="Search all pages…" aria-label="Search all pages" />
         </div>
       </div>
       <div class="topbar-right">
-        <button class="icon-btn" title="Share" aria-label="Share"><span class="icon">↗</span></button>
-        <button class="icon-btn" title="Updates" aria-label="Updates"><span class="icon">🔔</span></button>
+        <button class="icon-btn" id="btn-share-workspace" type="button" title="Copy workspace link" aria-label="Copy workspace link"><span class="icon">↗</span></button>
+        <button class="icon-btn" id="btn-updates" type="button" title="Updates" aria-label="Updates"><span class="icon">🔔</span></button>
         <div class="avatar-wrap" id="user-menu-wrap">
           <img class="avatar" id="user-avatar" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Petal" alt="User" />
           <span class="user-name" id="user-name">You</span>
@@ -135,8 +136,8 @@
             <h1 class="page-title contenteditable" id="page-title" contenteditable="true" placeholder="Untitled page">Untitled page</h1>
             <div class="page-meta" id="page-meta"></div>
             <div class="page-actions">
-              <button class="icon-btn ghost" title="Comments" aria-label="Comments"><span class="icon">💬</span></button>
-              <button class="icon-btn ghost" title="Favorites" aria-label="Favorites"><span class="icon">★</span></button>
+              <button class="icon-btn ghost" id="btn-comments" type="button" title="Comments" aria-label="Comments"><span class="icon">💬</span></button>
+              <button class="icon-btn ghost" id="btn-favorite" type="button" title="Add to favorites" aria-label="Add to favorites" aria-pressed="false"><span class="icon">★</span></button>
               <button class="icon-btn ghost" id="btn-share-page" title="Share" aria-label="Share"><span class="icon">↗</span></button>
               <button class="icon-btn more-btn" id="btn-more-page" title="More" aria-label="More"><span class="icon">⠇</span></button>
             </div>
