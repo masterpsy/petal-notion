@@ -1115,8 +1115,10 @@
   ------------------------------------------------------------- */
   els.sidebarSearch.addEventListener('input', (e) => {
     searchQuery = e.target.value;
+    if (els.topbarSearch) els.topbarSearch.value = searchQuery;
     renderSidebar();
   });
+  document.querySelector('.workspace-picker')?.addEventListener('click', toggleMobileSidebar);
 
   /* ------------------------------------------------------------
      Modals
