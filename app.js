@@ -43,6 +43,9 @@
     btnSignOut: document.getElementById('btn-sign-out'),
     workspaceList: document.getElementById('workspace-list'),
     sidebarSearch: document.getElementById('sidebar-search'),
+    topbarSearch: document.getElementById('topbar-search'),
+    sidebar: document.querySelector('.sidebar'),
+    mobileMenu: document.getElementById('btn-mobile-menu'),
     trashSection: document.getElementById('trash-section'),
     trashList: document.getElementById('trash-list'),
     editor: document.getElementById('editor'),
@@ -62,6 +65,12 @@
     btnBack: document.getElementById('btn-back'),
     btnEmptyAdd: document.getElementById('btn-empty-add'),
     btnMorePage: document.getElementById('btn-more-page'),
+    btnSharePage: document.getElementById('btn-share-page'),
+    btnShareWorkspace: document.getElementById('btn-share-workspace'),
+    btnComments: document.getElementById('btn-comments'),
+    btnFavorite: document.getElementById('btn-favorite'),
+    btnUpdates: document.getElementById('btn-updates'),
+    navSettings: document.getElementById('nav-settings'),
     modalDelete: document.getElementById('modal-delete'),
     btnDeleteCancel: document.getElementById('btn-delete-cancel'),
     btnDeleteConfirm: document.getElementById('btn-delete-confirm'),
@@ -274,7 +283,8 @@
     renderSidebar();
 
     if (!currentPageId || !pages[currentPageId]) {
-      const firstId = Object.keys(pages)[0];
+      const requestedPage = new URLSearchParams(window.location.search).get('page');
+      const firstId = requestedPage && pages[requestedPage] ? requestedPage : Object.keys(pages)[0];
       setCurrentPage(firstId || null);
     } else {
       render();
@@ -335,6 +345,13 @@
     }
 
     render();
+    closeMobileSidebar();
+    if (history.replaceState) {
+      const url = new URL(window.location.href);
+      if (id) url.searchParams.set('page', id);
+      else url.searchParams.delete('page');
+      history.replaceState({}, '', url);
+    }
   }
 
   async function updatePage(patch) {
@@ -570,6 +587,7 @@
         searchQuery = '';
         els.sidebarSearch.value = '';
         setCurrentPage(page.id);
+        closeMobileSidebar();
       });
       list.appendChild(li);
     });
@@ -617,6 +635,13 @@
 
   function renderPageShell() {
     const page = getPage(currentPageId);
+    if (els.btnFavorite) {
+      const favorites = new Set(JSON.parse(localStorage.getItem('petal-favorites') || '[]'));
+      const active = !!page && favorites.has(page.id);
+      els.btnFavorite.setAttribute('aria-pressed', String(active));
+      els.btnFavorite.title = active ? 'Remove from favorites' : 'Add to favorites';
+      els.btnFavorite.style.color = active ? 'var(--pink-600)' : '';
+    }
     if (!page) {
       els.emptyState.style.display = 'flex';
       els.editor.style.display = 'none';
@@ -985,9 +1010,101 @@
   /* ------------------------------------------------------------
      Page actions
   ------------------------------------------------------------- */
+  function showToast(message) {
+    let toast = document.querySelector('.toast-message');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.className = 'toast-message';
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => { toast.hidden = true; }, 2600);
+  }
+
+  async function copyLink(url, successMessage) {
+    try {
+      if (navigator.share && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+        await navigator.share({ title: 'Petal', url });
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const field = document.createElement('textarea');
+        field.value = url;
+        field.style.position = 'fixed';
+        field.style.opacity = '0';
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand('copy');
+        field.remove();
+        if (!copied) throw new Error('Clipboard unavailable');
+      }
+      showToast(successMessage);
+    } catch (error) {
+      if (error.name !== 'AbortError') showToast('Could not share automatically. Copy this page URL from your browser.');
+    }
+  }
+
+  function closeMobileSidebar() {
+    els.sidebar?.classList.remove('open');
+    els.mobileMenu?.setAttribute('aria-expanded', 'false');
+    els.mobileMenu?.setAttribute('aria-label', 'Open workspace menu');
+  }
+  function toggleMobileSidebar() {
+    if (!els.sidebar) return;
+    const open = els.sidebar.classList.toggle('open');
+    els.mobileMenu?.setAttribute('aria-expanded', String(open));
+    els.mobileMenu?.setAttribute('aria-label', open ? 'Close workspace menu' : 'Open workspace menu');
+  }
+
+  els.mobileMenu?.addEventListener('click', toggleMobileSidebar);
+  els.btnBack.addEventListener('click', toggleMobileSidebar);
+  document.addEventListener('click', (event) => {
+    if (window.innerWidth <= 900 && els.sidebar?.classList.contains('open') &&
+        !els.sidebar.contains(event.target) && !els.mobileMenu?.contains(event.target) &&
+        !els.btnBack.contains(event.target)) closeMobileSidebar();
+  });
+
+  els.topbarSearch?.addEventListener('input', (event) => {
+    searchQuery = event.target.value;
+    els.sidebarSearch.value = searchQuery;
+    renderSidebar();
+    if (window.innerWidth <= 900 && searchQuery) {
+      els.sidebar.classList.add('open');
+      els.mobileMenu?.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  els.btnShareWorkspace?.addEventListener('click', () => copyLink(window.location.href, 'Workspace link copied.'));
+  els.btnSharePage?.addEventListener('click', () => {
+    if (!currentPageId) return showToast('Select a page first.');
+    const url = new URL(window.location.href);
+    url.searchParams.set('page', currentPageId);
+    copyLink(url.toString(), 'Page link copied.');
+  });
+  els.btnComments?.addEventListener('click', () => showToast('Comments are not available yet.'));
+  els.btnUpdates?.addEventListener('click', () => showToast('You’re all caught up!'));
+  els.btnFavorite?.addEventListener('click', () => {
+    if (!currentPageId) return showToast('Select a page first.');
+    const key = 'petal-favorites';
+    const favorites = new Set(JSON.parse(localStorage.getItem(key) || '[]'));
+    const isFavorite = favorites.has(currentPageId);
+    if (isFavorite) favorites.delete(currentPageId); else favorites.add(currentPageId);
+    localStorage.setItem(key, JSON.stringify([...favorites]));
+    els.btnFavorite.setAttribute('aria-pressed', String(!isFavorite));
+    els.btnFavorite.title = isFavorite ? 'Add to favorites' : 'Remove from favorites';
+    showToast(isFavorite ? 'Removed from favorites.' : 'Added to favorites.');
+  });
+  els.navSettings?.addEventListener('click', () => {
+    showToast(user?.email ? 'Signed in as ' + user.email : 'Account settings');
+  });
+
   els.btnAddPage.addEventListener('click', () => createPage());
   els.btnEmptyAdd.addEventListener('click', () => createPage());
-  els.btnBack.addEventListener('click', () => {});
+  // The back control doubles as the mobile workspace-menu toggle.
   els.btnMorePage.addEventListener('click', (e) => {
     e.stopPropagation();
     openDeleteModal();
