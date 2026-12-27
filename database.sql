@@ -53,7 +53,7 @@ alter table pages enable row level security;
 alter table blocks enable row level security;
 alter table page_collaborators enable row level security;
 
--- Profiles: everyone can read, users update their own
+-- Profiles: everyone can read, users update/insert their own
 create policy "Profiles are viewable by everyone" on profiles
   for select using ( true );
 create policy "Users can update own profile" on profiles
@@ -61,7 +61,7 @@ create policy "Users can update own profile" on profiles
 create policy "Users can insert own profile" on profiles
   for insert with check ( auth.uid() = id );
 
--- Pages: owner has full access; collaborators based on role
+-- Pages: owner has full access; collaborators can view
 create policy "Owners manage own pages" on pages
   for all using ( auth.uid() = owner_id );
 create policy "Collaborators view pages" on pages
@@ -71,23 +71,10 @@ create policy "Collaborators view pages" on pages
       where page_id = pages.id and user_id = auth.uid()
     )
   );
-create policy "Editors update pages" on pages
-  for update using (
-    exists (
-      select 1 from page_collaborators
-      where page_id = pages.id and user_id = auth.uid() and role = 'editor'
-    )
-    or auth.uid() = owner_id
-  );
 
--- Blocks: access governed by page ownership / collaboration
-create policy "Block access via page owner" on blocks
-  for all using (
-    exists (
-      select 1 from pages
-      where pages.id = blocks.page_id and pages.owner_id = auth.uid()
-    )
-  );
+-- Blocks: full access via page ownership, read via collaboration
+create policy "Block full access via page owner" on blocks
+  for all using ( exists ( select 1 from pages where pages.id = blocks.page_id and pages.owner_id = auth.uid() ) );
 create policy "Block read via collaborator" on blocks
   for select using (
     exists (
@@ -95,25 +82,14 @@ create policy "Block read via collaborator" on blocks
       where page_id = blocks.page_id and user_id = auth.uid()
     )
   );
-create policy "Block write via editor collaborator" on blocks
-  for insert, update, delete using (
-    exists (
-      select 1 from page_collaborators
-      where page_id = blocks.page_id and user_id = auth.uid() and role = 'editor'
-    )
-    or exists (
-      select 1 from pages
-      where pages.id = blocks.page_id and pages.owner_id = auth.uid()
-    )
-  );
 
 -- Storage: public read; authenticated users can upload/manage covers
 create policy "Public read page covers" on storage.objects
   for select using ( bucket_id = 'page-covers' );
 create policy "Authenticated upload page covers" on storage.objects
-  for insert with check ( bucket_id = 'page-covers' and auth.role() = 'authenticated' );
+  for insert with check ( auth.role() = 'authenticated' );
 create policy "Authenticated delete page covers" on storage.objects
-  for delete using ( bucket_id = 'page-covers' and auth.role() = 'authenticated' );
+  for delete using ( auth.role() = 'authenticated' );
 
 -- ============================================================
 -- Next steps after running this SQL:
