@@ -91,8 +91,30 @@
      Auth
   ------------------------------------------------------------- */
   async function initAuth() {
+    // Ensure petalSupabase is available; if not, user will need to sign in manually
+    if (typeof petalSupabase === 'undefined') {
+      console.error('petalSupabase not defined - check script loading order');
+      user = null;
+      showAuth();
+      return;
+    }
+    
     // Check existing session
-    user = await petalSupabase.getCurrentUser();
+    try {
+      user = await petalSupabase.getCurrentUser();
+    } catch (e) {
+      console.error('Error getting current user:', e);
+      user = null;
+    }
+    
+    if (!user) {
+      showAuth();
+    } else {
+      updateUserUI(user);
+      await loadPages();
+      listenAuthChanges();
+      showApp();
+    }
     if (!user) {
       showAuth();
       return;
