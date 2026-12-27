@@ -7,7 +7,10 @@ const SUPABASE_URL = 'https://lnjksszepkkiegfnbhdu.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_ed3c9E4ehV_VnGt1cczh9g_d9C_JFgS';
 
 // Initialize Supabase client (loaded via CDN in index.html)
-const supabase = supabaseClient.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+if (!window.supabase?.createClient) {
+  throw new Error('Supabase JS failed to load. Check the CDN script in index.html.');
+}
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 /* ------------------------------------------------------------
    Auth
@@ -26,9 +29,18 @@ async function signIn({ email, password }) {
   return { data, error };
 }
 
+async function signInWithGoogle() {
+  const redirectTo = `${window.location.origin}${window.location.pathname}`;
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo }
+  });
+  return { data, error };
+}
+
 async function signOut() {
-  await supabase.auth.signOut();
-  window.location.reload();
+  const { error } = await supabase.auth.signOut();
+  return { error };
 }
 
 async function getCurrentUser() {
@@ -73,7 +85,7 @@ async function fetchPages() {
     .from('pages')
     .select(`
       *,
-      blocks (*, created_by),
+      blocks (*),
       page_collaborators (user_id, role)
     `)
     .is('trashed_at', null)
@@ -192,12 +204,26 @@ async function removeCollaborator(pageId, userId) {
    Storage — Cover images
 ------------------------------------------------------------ */
 async function uploadCover(userId, file) {
-  const fileExt = file.name.split('.').pop();
-  const filePath = `${userId}/${Date.now()}.${fileExt}`;
+  const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+  if (!allowedTypes.has(file.type)) {
+    throw new Error('Please upload a JPG, PNG, WEBP, or GIF image.');
+  }
+  const extensionByType = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif'
+  };
+  const fileExt = extensionByType[file.type];
+  const filePath = `${userId}/${crypto.randomUUID()}.${fileExt}`;
 
   const { error: uploadError } = await supabase.storage
     .from('page-covers')
-    .upload(filePath, file);
+    .upload(filePath, file, {
+      contentType: file.type,
+      cacheControl: '3600',
+      upsert: false
+    });
   if (uploadError) throw uploadError;
 
   const { data } = supabase.storage.from('page-covers').getPublicUrl(filePath);
@@ -230,6 +256,7 @@ window.petalSupabase = {
   supabase,
   signUp,
   signIn,
+  signInWithGoogle,
   signOut,
   getCurrentUser,
   onAuthStateChange,
