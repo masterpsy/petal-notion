@@ -95,9 +95,14 @@
      Auth
   ------------------------------------------------------------- */
   async function initAuth() {
-    if (typeof petalSupabase === 'undefined') {
-      console.error('petalSupabase is unavailable. Check Supabase script loading and initialization.');
+    if (!petalSupabase || typeof petalSupabase.signUp !== 'function') {
+      console.error(
+        'Petal Supabase client is unavailable. Check that the Supabase CDN bundle loaded and supabase.js initialized.',
+        { supabaseGlobalAvailable: !!window.supabase, petalBridgeAvailable: !!window.petalSupabase }
+      );
       showAuth();
+      els.authSubmit.disabled = true;
+      els.authSubtitle.textContent = 'Connection unavailable. Please refresh the page or try again later.';
       return;
     }
 
