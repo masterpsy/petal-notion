@@ -317,7 +317,11 @@
     // Subscribe to new page
     if (id) {
       activeChannel = petalSupabase.subscribeToPage(id, (payload) => {
-        handleRealtimeBlockChange(payload);
+        if (payload.table === 'pages') {
+          handleRealtimePageChange(payload);
+        } else {
+          handleRealtimeBlockChange(payload);
+        }
       });
     }
 
@@ -492,6 +496,26 @@
   /* ------------------------------------------------------------
      Realtime
   ------------------------------------------------------------- */
+  function handleRealtimePageChange(payload) {
+    const { eventType, new: newRecord, old: oldRecord } = payload;
+    if (eventType === 'UPDATE' && newRecord?.id && pages[newRecord.id]) {
+      Object.assign(pages[newRecord.id], newRecord);
+      renderSidebar();
+      if (currentPageId === newRecord.id) renderPageShell();
+      if (newRecord.trashed_at && currentPageId === newRecord.id) {
+        const nextPage = Object.values(pages).find(p => p.id !== newRecord.id && !p.trashed_at);
+        setCurrentPage(nextPage ? nextPage.id : null);
+      }
+    } else if (eventType === 'DELETE' && oldRecord?.id && pages[oldRecord.id]) {
+      delete pages[oldRecord.id];
+      renderSidebar();
+      if (currentPageId === oldRecord.id) {
+        const nextPage = Object.values(pages).find(p => !p.trashed_at);
+        setCurrentPage(nextPage ? nextPage.id : null);
+      }
+    }
+  }
+
   function handleRealtimeBlockChange(payload) {
     const { eventType, new: newRecord, old: oldRecord } = payload;
     if (!currentPageId) return;
