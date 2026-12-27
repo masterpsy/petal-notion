@@ -241,6 +241,11 @@ function subscribeToPage(pageId, onChange) {
       { event: '*', schema: 'public', table: 'blocks', filter: `page_id=eq.${pageId}` },
       (payload) => onChange(payload)
     )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'pages', filter: `id=eq.${pageId}` },
+      (payload) => onChange(payload)
+    )
     .subscribe();
   return channel;
 }
