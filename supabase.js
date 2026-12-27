@@ -3,8 +3,8 @@
 // ============================================================
 // ⚠️  REPLACE THESE with your own Supabase project credentials
 // Get them from: Supabase Dashboard > Settings > API
-const SUPABASE_URL = 'YOUR_SUPABASE_URL';
-const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+const SUPABASE_URL = 'https://lnjksszepkkiegfnbhdu.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_ed3c9E4ehV_VnGt1cczh9g_d9C_JFgS';
 
 // Initialize Supabase client (loaded via CDN in index.html)
 const supabase = supabaseClient.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
