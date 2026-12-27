@@ -1,0 +1,254 @@
+// ============================================================
+// Petal — Supabase Client
+// ============================================================
+// ⚠️  REPLACE THESE with your own Supabase project credentials
+// Get them from: Supabase Dashboard > Settings > API
+const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+
+// Initialize Supabase client (loaded via CDN in index.html)
+const supabase = supabaseClient.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+/* ------------------------------------------------------------
+   Auth
+------------------------------------------------------------ */
+async function signUp({ email, password, displayName }) {
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: { display_name: displayName } }
+  });
+  return { data, error };
+}
+
+async function signIn({ email, password }) {
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  return { data, error };
+}
+
+async function signOut() {
+  await supabase.auth.signOut();
+  window.location.reload();
+}
+
+async function getCurrentUser() {
+  const { data: { user } } = await supabase.auth.getUser();
+  return user;
+}
+
+async function onAuthStateChange(callback) {
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    callback(session?.user ?? null, event);
+  });
+  return data;
+}
+
+/* ------------------------------------------------------------
+   Profiles
+------------------------------------------------------------ */
+async function getProfile(userId) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', userId)
+    .single();
+  return { data, error };
+}
+
+async function upsertProfile(profile) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .upsert(profile)
+    .select()
+    .single();
+  return { data, error };
+}
+
+/* ------------------------------------------------------------
+   Pages
+------------------------------------------------------------ */
+async function fetchPages() {
+  // Fetch pages the user owns OR collaborates on, excluding trash
+  const { data, error } = await supabase
+    .from('pages')
+    .select(`
+      *,
+      blocks (*, created_by),
+      page_collaborators (user_id, role)
+    `)
+    .is('trashed_at', null)
+    .order('updated_at', { ascending: false });
+  return { data, error };
+}
+
+async function fetchTrashedPages() {
+  const { data, error } = await supabase
+    .from('pages')
+    .select(`
+      *,
+      page_collaborators (user_id, role)
+    `)
+    .not('trashed_at', 'is', null)
+    .order('trashed_at', { ascending: false });
+  return { data, error };
+}
+
+async function createPage(page) {
+  const { data, error } = await supabase
+    .from('pages')
+    .insert([page])
+    .select()
+    .single();
+  return { data, error };
+}
+
+async function updatePage(id, updates) {
+  const { data, error } = await supabase
+    .from('pages')
+    .update({ ...updates, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
+
+async function softDeletePage(id) {
+  const { error } = await supabase
+    .from('pages')
+    .update({ trashed_at: new Date().toISOString() })
+    .eq('id', id);
+  return { error };
+}
+
+async function restorePage(id) {
+  const { error } = await supabase
+    .from('pages')
+    .update({ trashed_at: null, updated_at: new Date().toISOString() })
+    .eq('id', id);
+  return { error };
+}
+
+async function purgePage(id) {
+  const { error } = await supabase.from('pages').delete().eq('id', id);
+  return { error };
+}
+
+/* ------------------------------------------------------------
+   Blocks
+------------------------------------------------------------ */
+async function fetchBlocks(pageId) {
+  const { data, error } = await supabase
+    .from('blocks')
+    .select('*')
+    .eq('page_id', pageId)
+    .order('position', { ascending: true });
+  return { data, error };
+}
+
+async function createBlock(block) {
+  const { data, error } = await supabase
+    .from('blocks')
+    .insert([block])
+    .select()
+    .single();
+  return { data, error };
+}
+
+async function updateBlock(id, updates) {
+  const { data, error } = await supabase
+    .from('blocks')
+    .update({ ...updates, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
+
+async function deleteBlock(id) {
+  const { error } = await supabase.from('blocks').delete().eq('id', id);
+  return { error };
+}
+
+/* ------------------------------------------------------------
+   Collaborators
+------------------------------------------------------------ */
+async function addCollaborator(pageId, userId, role = 'editor') {
+  const { data, error } = await supabase
+    .from('page_collaborators')
+    .insert([{ page_id: pageId, user_id: userId, role }]);
+  return { data, error };
+}
+
+async function removeCollaborator(pageId, userId) {
+  const { error } = await supabase
+    .from('page_collaborators')
+    .delete()
+    .eq('page_id', pageId)
+    .eq('user_id', userId);
+  return { error };
+}
+
+/* ------------------------------------------------------------
+   Storage — Cover images
+------------------------------------------------------------ */
+async function uploadCover(userId, file) {
+  const fileExt = file.name.split('.').pop();
+  const filePath = `${userId}/${Date.now()}.${fileExt}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('page-covers')
+    .upload(filePath, file);
+  if (uploadError) throw uploadError;
+
+  const { data } = supabase.storage.from('page-covers').getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
+/* ------------------------------------------------------------
+   Realtime
+------------------------------------------------------------ */
+function subscribeToPage(pageId, onChange) {
+  const channel = supabase.channel(`page:${pageId}`);
+  channel
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'blocks', filter: `page_id=eq.${pageId}` },
+      (payload) => onChange(payload)
+    )
+    .subscribe();
+  return channel;
+}
+
+function removeSubscription(channel) {
+  supabase.removeChannel(channel);
+}
+
+/* ------------------------------------------------------------
+   Expose globally for app.js
+------------------------------------------------------------ */
+window.petalSupabase = {
+  supabase,
+  signUp,
+  signIn,
+  signOut,
+  getCurrentUser,
+  onAuthStateChange,
+  getProfile,
+  upsertProfile,
+  fetchPages,
+  fetchTrashedPages,
+  createPage,
+  updatePage,
+  softDeletePage,
+  restorePage,
+  purgePage,
+  fetchBlocks,
+  createBlock,
+  updateBlock,
+  deleteBlock,
+  addCollaborator,
+  removeCollaborator,
+  uploadCover,
+  subscribeToPage,
+  removeSubscription,
+};
